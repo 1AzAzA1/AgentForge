@@ -166,6 +166,7 @@ export function Task() {
               >
                 {t("task.autosplit")}
               </Button>
+              <Button compact disabled={Boolean(ctl.planning)} onClick={async () => { if (await save()) void call("task", "autosplit", "independent"); }}>Два независимых решения</Button>
             </SectionTitle>
 
             {ctl.planning &&

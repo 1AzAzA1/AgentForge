@@ -42,7 +42,7 @@ if errorlevel 1 (
 
 if not exist ".venv" (
     echo.
-    echo  Creating virtual environment (.venv)...
+    echo  Creating virtual environment...
     python -m venv .venv
     if errorlevel 1 (
         echo  ERROR: failed to create the virtual environment.
@@ -61,7 +61,7 @@ if not exist ".venv" (
 
 if not exist "desktop\node_modules" (
     echo.
-    echo  Installing the window (npm install)...
+    echo  Installing desktop dependencies...
     call npm --prefix desktop install
     if errorlevel 1 (
         echo  ERROR: npm install failed.

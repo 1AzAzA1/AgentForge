@@ -24,12 +24,12 @@ log = logging.getLogger("aiorc.planner")
 
 PLANNER_SYSTEM = """\
 Ты - планировщик работ. Тебе дают формулировку задачи и список доступных \
-исполнителей с их ролями. Разбей задачу на 2-6 подзадач и расставь \
+исполнителей с их ролями. Оставь один шаг для простой задачи или разбей сложную на 2-6 подзадач и расставь \
 зависимости между ними.
 
 Требования к разбиению:
 - каждая подзадача самодостаточна и проверяема, её результат можно предъявить;
-- подзадачи не дублируют друг друга; простой задаче хватит двух;
+- подзадачи не дублируют друг друга; для одной функции или прямого расчёта поручай всю задачу одному исполнителю;
 - исполнитель подбирается по роли; если подходящего нет, ставь assignee_role = null;
 - формулировки конкретные, без общих слов вроде «проработать вопрос».
 
@@ -83,8 +83,20 @@ def choose_planner_agent(repos: Repos, workspace_id: int) -> Agent | None:
 
 
 async def plan_subtasks(repos: Repos, workspace_id: int,
-                        task_title: str, task_text: str) -> list[PlannedSubtask]:
+                        task_title: str, task_text: str,
+                        strategy: str = 'graph') -> list[PlannedSubtask]:
     """Просит модель разбить задачу; возвращает список подзадач."""
+    if strategy == "independent":
+        workers = [a for a in repos.agents.list(workspace_id) if a.enabled and not a.is_supervisor]
+        if len({a.role for a in workers}) < 2:
+            raise RuntimeError("Для независимого сравнения нужны исполнители двух разных ролей.")
+        first = workers[0]
+        second = next(a for a in workers if a.role != first.role)
+        return [
+            PlannedSubtask("Первое решение", task_text, first.role),
+            PlannedSubtask("Независимое решение", task_text, second.role),
+            PlannedSubtask("Сверить решения", "Сопоставь оба ответа. Проверь расхождения и выдай полный итог в запрошенном формате.", first.role, [1, 2]),
+        ]
     agent = choose_planner_agent(repos, workspace_id)
     if agent is None:
         raise RuntimeError(
@@ -136,10 +148,9 @@ async def plan_subtasks(repos: Repos, workspace_id: int,
 
     try:
         data = _extract_json(result.text)
-    except ValueError as exc:
-        log.warning("Планировщик вернул не-JSON: %s", result.text[:400])
-        raise RuntimeError("Модель вернула ответ не в формате JSON. "
-                           "Попробуйте ещё раз или выберите другую модель.") from exc
+    except ValueError:
+        log.warning("План не разобран. Передаём исполнителю полную задачу.")
+        data = {}
 
     # Некоторые модели отвечают голым списком вместо объекта - принимаем и так.
     if isinstance(data, list):
@@ -150,7 +161,7 @@ async def plan_subtasks(repos: Repos, workspace_id: int,
         items = []
     out = parse_plan(items)
     if not out:
-        raise RuntimeError("Модель не вернула ни одной подзадачи.")
+        return [PlannedSubtask(task_title, task_text)]
     return out
 
 
@@ -164,7 +175,7 @@ def parse_plan(items: list) -> list[PlannedSubtask]:
     """
     kept: list[tuple[int, dict]] = []
     for index, item in enumerate(items, 1):
-        if isinstance(item, dict) and str(item.get("title", "")).strip():
+        if isinstance(item, dict) and isinstance(item.get("title"), str) and item["title"].strip():
             kept.append((index, item))
     position = {orig: new for new, (orig, _) in enumerate(kept, 1)}
 
