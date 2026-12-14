@@ -239,7 +239,7 @@ class TaskController(Controller):
         self.backend.run.refresh()
 
     @rpc
-    def autosplit(self) -> None:
+    def autosplit(self, strategy: str = 'graph') -> None:
         """ИИ разбивает задачу, назначает исполнителей по ролям и расставляет
         зависимости между подзадачами."""
         task = self.repos.tasks.current(self.ws_id) if self.ws_id else None
@@ -263,4 +263,4 @@ class TaskController(Controller):
             self._set(planning=False)
             self.toast("error", tr("toast.plan_failed"), error_text(exc))
 
-        run_async(plan_subtasks(self.repos, ws_id, task.title, task.description), done, failed)
+        run_async(plan_subtasks(self.repos, ws_id, task.title, task.description, strategy), done, failed)
