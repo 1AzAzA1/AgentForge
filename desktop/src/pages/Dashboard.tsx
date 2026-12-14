@@ -1,5 +1,6 @@
 // Дашборд: метрики, прогресс, кривые расхода, агенты, лента и инциденты.
 
+import { RunComparison } from "./RunComparison";
 import { useState } from "react";
 import { call } from "../api/bridge";
 import { useCtl, useList, useT } from "../api/hooks";
@@ -32,6 +33,7 @@ export function Dashboard() {
       icon="layout-dashboard"
       actions={<IconButton icon="refresh-cw" tip={t("common.refresh")} onClick={() => call("dashboard", "refresh")} />}
     >
+      <RunComparison />
       {backend.workspaceId < 0 ? (
         <EmptyState icon="layers" title={t("ws.empty_title")} text={t("ws.empty")} actionText={t("nav.workspaces")} actionIcon="arrow-right" onAction={() => go("workspaces")} />
       ) : (
