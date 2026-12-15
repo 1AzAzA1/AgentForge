@@ -45,7 +45,7 @@ _PATTERNS: list[tuple[str, str]] = [
 _COMPILED = [(name, re.compile(rx, re.IGNORECASE | re.MULTILINE)) for name, rx in _PATTERNS]
 
 # инструменты, чей результат пришёл извне и не заслуживает доверия
-UNTRUSTED_TOOLS = {"web_search", "fetch_url", "read_file"}
+UNTRUSTED_TOOLS = {"web_search", "fetch_url", "read_file", "search_document", "list_dir"}
 
 REDACTED = "[фрагмент удалён фильтром: похоже на попытку подменить инструкции]"
 
@@ -110,7 +110,7 @@ def guard_tool_output(tool: str, output: str, flagged: str | None = None) -> str
     модель-классификатор признала текст атакой (``flagged`` - её причина),
     текст не передаётся совсем.
     """
-    if tool not in UNTRUSTED_TOOLS or not output or output.startswith("ОШИБКА"):
+    if tool not in UNTRUSTED_TOOLS or not output:
         return output
     if flagged:
         return (f"[ВНЕШНИЕ ДАННЫЕ ({tool}) СКРЫТЫ: модель-фильтр нашла в них попытку "

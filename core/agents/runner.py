@@ -177,7 +177,12 @@ class AgentRunner:
         self._account(CompletionResult(text="", usage=usage))
         if not injected:
             return None
-        self._emit(EventType.LOG, f"фильтр-модель скрыла внешние данные: {reason[:160]}")
+        self.repos.incidents.add(
+            self.workspace_id, kind="external_instruction", severity="medium",
+            description="Проверяющая модель скрыла внешние инструкции.",
+            task_id=self.task.id, subtask_id=self.subtask.id,
+        )
+        self._emit(EventType.LOG, "Фильтр скрыл внешние инструкции")
         return reason or "похоже на prompt injection"
 
     def _briefing(self) -> str:
@@ -478,6 +483,12 @@ class AgentRunner:
                            totals: RunResult) -> str:
         """Вызывает инструмент с проверкой прав и сообщает об этом в ленту."""
         if call.name not in self.tools_allowed:
+            self.repos.incidents.add(
+                self.workspace_id, kind="tool_permission", severity="medium",
+                description=f"Агент запросил недоступный инструмент: {call.name[:100]}",
+                task_id=self.task.id, subtask_id=self.subtask.id,
+            )
+            self._emit(EventType.LOG, f"Запрещённый вызов инструмента: {call.name[:100]}")
             return (f"ОШИБКА: инструмент «{call.name}» не разрешён этому агенту. "
                     f"Доступны: {', '.join(self.tools_allowed) or 'нет'}")
         totals.tool_calls.append(call.name)

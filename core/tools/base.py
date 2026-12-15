@@ -117,8 +117,7 @@ class ToolRegistry:
         try:
             output = await tool.run(ctx, **kwargs)
             flagged = None
-            if (ctx.injection_check and name in UNTRUSTED_TOOLS and output
-                    and not output.startswith("ОШИБКА")):
+            if (ctx.injection_check and name in UNTRUSTED_TOOLS and output):
                 flagged = await ctx.injection_check(output)
             return guard_tool_output(name, output, flagged)
         except ToolError as exc:

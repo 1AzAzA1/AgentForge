@@ -8,7 +8,11 @@ on:
 jobs:
   core:
     name: Ядро (Python)
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,11 +29,17 @@ jobs:
       - name: Тесты
         run: python -m pytest -q
       - name: Фильтр prompt injection на открытом наборе атак
+        env:
+          PYTHONIOENCODING: "utf-8"
         run: python -m eval.injection_eval --no-llm --out ci-results
 
   window:
     name: Окно (Electron + React)
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: desktop
