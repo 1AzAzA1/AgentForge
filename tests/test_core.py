@@ -425,3 +425,28 @@ async def test_gemini_stream_skips_thoughts_in_text():
     assert result.text == "Ответ"
     assert kinds == ["reasoning", "text"]
     assert result.usage.output_tokens == 7
+
+@pytest.mark.parametrize("use_langgraph", [False, True])
+async def test_resume_from_saved_step_after_reopening_database(use_langgraph):
+    repos, ws, task, agents, _ = build_project(subtask_count=3)
+    first, interrupted, last = repos.tasks.subtasks(task.id)
+    repos.tasks.update_subtask(first.id, status="done", result="saved answer")
+    repos.tasks.update_subtask(interrupted.id, status="running", depends_on=str(first.id))
+    repos.tasks.update_subtask(last.id, depends_on=str(interrupted.id))
+    path, session = repos.db.path, repos.session
+    repos.db.close()
+
+    reopened = Repos(Database(path), session)
+    bus = EventBus()
+    started = _events(bus, EventType.SUBTASK_STARTED)
+    patch_supervisor(SupervisorProvider())
+    orch = Orchestrator(reopened, bus)
+    workers = {a.id: Worker(a.name) for a in agents}
+    orch._provider_for = lambda agent: workers[agent.id]
+    try:
+        await orch.run_task(ws.id, task.id, use_langgraph=use_langgraph)
+        assert [e.subtask_id for e in started] == [interrupted.id, last.id]
+        assert reopened.tasks.get_subtask(first.id).result == "saved answer"
+        assert all(s.status == "done" for s in reopened.tasks.subtasks(task.id))
+    finally:
+        reopened.db.close()

@@ -113,7 +113,7 @@ class Orchestrator:
 
     # основной запуск
     async def run_task(self, workspace_id: int, task_id: int,
-                       concurrency: int | None = None) -> RunState:
+                       concurrency: int | None = None, *, use_langgraph: bool = False) -> RunState:
         """Прогоняет все подзадачи задачи с учётом зависимостей."""
         if self.state.running:
             raise RuntimeError("Выполнение уже запущено")
@@ -158,7 +158,7 @@ class Orchestrator:
 
         self._semaphore = asyncio.Semaphore(max(1, concurrency))
         try:
-            await self._schedule(workspace_id, settings, task, subtasks)
+            await self._schedule(workspace_id, settings, task, subtasks, use_langgraph=use_langgraph)
             if self._supervisor is not None and not self._stop.is_set():
                 # Финальный разбор: ищем расхождения между результатами
                 # и подводим общий итог для команды. Сбой здесь не должен
@@ -214,7 +214,7 @@ class Orchestrator:
 
     # расписание
     async def _schedule(self, workspace_id: int, settings: dict, task: Task,
-                        subtasks: list[Subtask]) -> None:
+                        subtasks: list[Subtask], *, use_langgraph: bool = False) -> None:
         """Волнами запускает подзадачи, у которых выполнены зависимости."""
         pending = {s.id: s for s in subtasks}
         all_subtasks = self.repos.tasks.subtasks(task.id)
@@ -224,11 +224,12 @@ class Orchestrator:
         # от старой версии), не должна навсегда блокировать зависимую.
         self._known_ids = set(titles)
 
-        while pending and not self._stop.is_set():
+        async def wave() -> None:
             ready = [s for s in pending.values() if self._deps_met(s, done_ids)]
             if not ready:
                 self._block_unreachable(workspace_id, task, pending, done_ids, titles)
-                break
+                pending.clear()
+                return
 
             wave = [
                 asyncio.ensure_future(self._run_subtask(workspace_id, settings, task, s))
@@ -267,7 +268,28 @@ class Orchestrator:
                     self.bus.log("Прогон остановлен на контрольной точке",
                                  workspace_id=workspace_id, task_id=task.id)
                     self._stop.set()
-                    break
+                    return
+
+        def has_work():
+            return bool(pending) and not self._stop.is_set()
+
+        if use_langgraph:
+            from langgraph.graph import END, START, StateGraph
+
+            async def run_wave(state: dict) -> dict:
+                await wave()
+                return {"pending": len(pending)}
+
+            graph = StateGraph(dict)
+            graph.add_node("execute_ready", run_wave)
+            for source in (START, "execute_ready"):
+                graph.add_conditional_edges(source, lambda state: "next" if has_work() else "done",
+                                            {"next": "execute_ready", "done": END})
+            await graph.compile().ainvoke({"pending": len(pending)},
+                                          {"recursion_limit": len(pending) + 5})
+        else:
+            while has_work():
+                await wave()
 
     def _block_unreachable(self, workspace_id: int, task: Task,
                            pending: dict[int, Subtask], done_ids: set[int],

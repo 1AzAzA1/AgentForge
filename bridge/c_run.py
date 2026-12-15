@@ -366,7 +366,7 @@ class RunController(Controller):
 
     # действия
     @rpc
-    def start(self) -> None:
+    def start(self, use_langgraph: bool = False) -> None:
         orch = self.backend.orchestrator
         if orch is None or self.ws_id is None or orch.state.running:
             return
@@ -387,7 +387,7 @@ class RunController(Controller):
             self.refresh()
             self.toast("error", tr("run.cannot_start"), error_text(exc))
 
-        run_async(orch.run_task(self.ws_id, task.id), done, failed)
+        run_async(orch.run_task(self.ws_id, task.id, use_langgraph=use_langgraph), done, failed)
 
     @rpc
     def togglePause(self) -> None:  # noqa: N802
