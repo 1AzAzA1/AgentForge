@@ -45,6 +45,7 @@ class Config:
     task_timeout: int = 900
     rework_rounds: int = 1
     parallel: int = 3
+    dataset: str = str(ROOT / 'eval' / 'data' / 'tasks.jsonl')
     archs: list[str] = field(default_factory=lambda: ["single", "team"])
 
 
@@ -115,7 +116,7 @@ def final_answer(subtasks) -> str:
         referenced |= {int(t) for t in (s.depends_on or "").split(",") if t.strip().isdigit()}
     with_result = [s for s in subtasks if (s.result or "").strip()]
     sinks = [s for s in with_result if s.id not in referenced]
-    chosen = (sinks or with_result)
+    chosen = sinks
     return chosen[-1].result if chosen else ""
 
 
@@ -218,10 +219,13 @@ async def run_all(cfg: Config, out: Path, only: list[str] | None, limit: int | N
     from utils.logging_setup import setup_logging
 
     setup_logging()
-    tasks = load_tasks(only=only, limit=limit)
+    tasks = load_tasks(path=Path(cfg.dataset), only=only, limit=limit)
     out.mkdir(parents=True, exist_ok=True)
     results = out / "results.jsonl"
-    (out / "config.json").write_text(json.dumps(asdict(cfg), ensure_ascii=False, indent=2),
+    config_file = out / "config.json"
+    if results.exists() and (not config_file.exists() or json.loads(config_file.read_text("utf8")) != asdict(cfg)):
+        raise ValueError("Настройки замера изменились. Укажите новый каталог --out.")
+    config_file.write_text(json.dumps(asdict(cfg), ensure_ascii=False, indent=2),
                                      "utf-8", newline="\n")
     skip = done_keys(results, retry_errors)
     if retry_errors and results.exists():
@@ -259,6 +263,7 @@ async def run_all(cfg: Config, out: Path, only: list[str] | None, limit: int | N
 def main() -> int:
     parser = argparse.ArgumentParser(description="Замер качества Agent Forge на наборе задач")
     parser.add_argument("--out", type=Path, default=ROOT / "eval" / "results" / "latest")
+    parser.add_argument("--dataset", type=Path, default=Config.dataset)
     parser.add_argument("--arch", nargs="+", choices=["single", "team"], default=["single", "team"])
     parser.add_argument("--only", nargs="*", help="источники (frames, gsm8k, humaneval) или id задач")
     parser.add_argument("--limit", type=int, default=None)
@@ -278,7 +283,7 @@ def main() -> int:
         return 1
     cfg = Config(provider=args.provider, agent_model=args.agent_model,
                  supervisor_model=args.supervisor_model, judge_model=args.judge_model,
-                 archs=args.arch)
+                 archs=args.arch, dataset=str(Path(args.dataset).resolve()))
     # Отдельный каталог данных: замер не трогает профиль пользователя.
     # Задаётся до импорта модулей приложения - они читают его при импорте.
     os.environ["AGENTFORGE_HOME"] = tempfile.mkdtemp(prefix="af_eval_")

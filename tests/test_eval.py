@@ -101,7 +101,7 @@ def test_final_answer_is_the_last_sink():
     ]
     assert final_answer(subtasks) == "ANSWER: 42"
     subtasks[2].result = ""
-    assert final_answer(subtasks) == "ещё данные"
+    assert final_answer(subtasks) == ""
     assert final_answer([]) == ""
 
 
