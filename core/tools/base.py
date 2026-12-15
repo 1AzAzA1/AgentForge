@@ -128,7 +128,7 @@ class ToolRegistry:
 
 # групповые имена из шаблонов ролей и настроек воркспейса -> реальные инструменты
 TOOL_GROUPS: dict[str, list[str]] = {
-    "files": ["read_file", "write_file", "list_dir"],
+    "files": ["read_file", "write_file", "list_dir", "search_document"],
     "web_search": ["web_search", "fetch_url"],
 }
 
@@ -146,11 +146,12 @@ def expand_tool_names(names) -> list[str]:
 def default_registry() -> ToolRegistry:
     """Собирает стандартный набор инструментов."""
     from core.tools.code_exec import CodeExecTool
+    from core.tools.documents import DocumentSearch
     from core.tools.files import FileReadTool, FileWriteTool, ListDirTool
     from core.tools.web_search import WebFetchTool, WebSearchTool
 
     reg = ToolRegistry()
     for tool in (WebSearchTool(), WebFetchTool(), FileReadTool(),
-                 FileWriteTool(), ListDirTool(), CodeExecTool()):
+                 FileWriteTool(), ListDirTool(), DocumentSearch(), CodeExecTool()):
         reg.register(tool)
     return reg
