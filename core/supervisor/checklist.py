@@ -34,6 +34,11 @@ REVIEW_SYSTEM = """\
 Будь требователен, но конкретен: замечание без указания, что именно исправить,
 бесполезно. Не придирайся к стилю и оформлению, если суть верна.
 
+Если расчёт верен и полон, повторяющиеся пометки «без источника» относятся
+к оформлению: запиши замечание как formatting с severity low и прими работу.
+Пропущенный результат, ошибка в единицах или нарушение обязательного формата
+ответа требуют доработки. Каждую такую проблему укажи отдельно в issues.
+
 Вердикты:
 - "ok"       - работа принимается;
 - "rework"   - есть исправимые недостатки, нужна доработка;
@@ -44,7 +49,7 @@ REVIEW_SYSTEM = """\
   "verdict": "ok" | "rework" | "conflict",
   "notes": "что именно исправить, по пунктам; пусто если verdict=ok",
   "issues": [
-    {"kind": "off_scope" | "contradiction" | "factual_error" | "conflict",
+    {"kind": "formatting" | "off_scope" | "contradiction" | "factual_error" | "conflict",
      "severity": "low" | "medium" | "high",
      "description": "суть проблемы одной-двумя фразами"}
   ],
@@ -178,7 +183,7 @@ class Conflict:
 # ---------------------------------------------------------------------------
 
 _VALID_VERDICTS = {"ok", "rework", "conflict"}
-_VALID_KINDS = {"off_scope", "contradiction", "factual_error", "conflict"}
+_VALID_KINDS = {"formatting", "off_scope", "contradiction", "factual_error", "conflict"}
 _VALID_SEVERITY = {"low", "medium", "high"}
 
 
@@ -233,6 +238,10 @@ def parse_verdict(text: str) -> Verdict:
             severity=severity if severity in _VALID_SEVERITY else "medium",
             description=str(item.get("description", "")).strip(),
         ))
+
+    if (data.get("verdict") == "rework" and issues and len(issues) == len(raw_issues)
+            and all(i.kind == "formatting" and i.severity == "low" for i in issues)):
+        verdict = "ok"
 
     confidence = data.get("confidence")
     try:

@@ -222,3 +222,14 @@ def test_format_detection_ignores_word_fragments():
     fmt, _ = detect_format(_bundle("коротко", "Столица Франции",
                                    "Назови capital и один happy fact"))
     assert fmt != "zip"
+
+def test_only_cosmetic_rework_is_advisory():
+    import json
+    from core.supervisor.checklist import parse_verdict
+
+    style = {"kind": "formatting", "severity": "low", "description": "Повтор подписи"}
+    math = {"kind": "factual_error", "severity": "low", "description": "Неверная сумма"}
+    for issues, accepted in [([style], True), ([style, math], False), ([math], False),
+                             ([style, None], False), ([], False)]:
+        result = parse_verdict(json.dumps({"verdict": "rework", "issues": issues}))
+        assert result.accepted is accepted
