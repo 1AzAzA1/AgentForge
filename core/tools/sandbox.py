@@ -144,7 +144,7 @@ class SubprocessSandbox(Sandbox):
             if sys.platform == "darwin":
                 # macOS может резервировать больше виртуальной памяти, чем весь
                 # бюджет задачи. Ограничиваем память при запуске интерпретатора.
-                cmd = ["/usr/bin/taskpolicy", "-m", str(memory_mb), *cmd]
+                cmd = ["/usr/sbin/taskpolicy", "-m", str(memory_mb), *cmd]
         else:  # Windows: своя группа процессов, чтобы корректно убивать дерево
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 
