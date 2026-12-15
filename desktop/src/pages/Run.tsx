@@ -46,9 +46,12 @@ export function Run() {
             </Button>
           </>
         ) : (
+          <>
+          <Button disabled={!ctl.canStart || Boolean(ctl.starting)} onClick={() => call("run", "start", true)}>Запустить через LangGraph</Button>
           <Button variant="primary" icon="play" loading={Boolean(ctl.starting)} disabled={!ctl.canStart} onClick={() => call("run", "start")}>
             {t("run.start")}
           </Button>
+          </>
         )
       }
     >
