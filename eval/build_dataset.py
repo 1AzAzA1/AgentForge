@@ -113,13 +113,14 @@ KIND = {"frames": ("research", "judge"), "gsm8k": ("math", "number"),
         "humaneval": ("code", "tests")}
 
 
-def build(counts: dict[str, int] = COUNTS, seed: int = SEED) -> list[dict]:
+def build(counts: dict[str, int] = COUNTS, seed: int = SEED, excluded: set[tuple[str, str]] | None = None) -> list[dict]:
     loaders = {"frames": load_frames, "gsm8k": load_gsm8k, "humaneval": load_humaneval}
     rng = random.Random(seed)
     tasks: list[dict] = []
     with httpx.Client(timeout=60, follow_redirects=True) as client:
         for source, count in counts.items():
-            pool = loaders[source](client)
+            pool = [row for row in loaders[source](client)
+                    if (source, row["source_id"]) not in (excluded or ())]
             kind, check = KIND[source]
             for item in sorted(rng.sample(pool, count), key=lambda r: r["source_id"]):
                 tasks.append({
@@ -136,8 +137,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Сборка набора задач для оценки")
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--out", type=Path, default=TASKS_FILE)
+    parser.add_argument('--exclude', type=Path, help='Исключить задачи из этого JSONL')
     args = parser.parse_args()
-    tasks = build(seed=args.seed)
+    excluded = set()
+    if args.exclude:
+        if args.exclude.resolve() == args.out.resolve():
+            parser.error('Исходный и выходной файлы совпадают')
+        for line in args.exclude.read_text('utf8').splitlines():
+            row = json.loads(line)
+            excluded.add((row['source'], row['source_id']))
+    tasks = build(seed=args.seed, excluded=excluded)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8", newline="\n") as f:
         for task in tasks:
