@@ -5,7 +5,8 @@
 ``SubprocessSandbox`` (по умолчанию, работает везде)
     * отдельный процесс в одноразовом временном каталоге;
     * ``setsid`` + убийство всей группы процессов по таймауту;
-    * POSIX: ``RLIMIT_CPU``, ``RLIMIT_AS``, ``RLIMIT_FSIZE``, ``RLIMIT_NPROC``;
+    * POSIX: ``RLIMIT_CPU``, ``RLIMIT_FSIZE``, ``RLIMIT_NPROC``;
+    * память: ``taskpolicy -m`` на macOS, ``RLIMIT_AS`` на остальных POSIX;
     * вычищенное окружение (нет API-ключей и прочих переменных хоста);
     * сеть по умолчанию отключается подстановкой недоступного прокси -
       это не жёсткая изоляция, а барьер «по умолчанию».
@@ -86,8 +87,9 @@ def _preexec(memory_mb: int, cpu_seconds: int):  # pragma: no cover - POSIX-only
 
     def apply() -> None:
         os.setsid()  # своя группа процессов: убьём её целиком по таймауту
-        mem = memory_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
+        if sys.platform != "darwin":
+            mem = memory_mb * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
         resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -139,6 +141,10 @@ class SubprocessSandbox(Sandbox):
         kwargs: dict = {}
         if os.name == "posix":
             kwargs["preexec_fn"] = _preexec(memory_mb, timeout)
+            if sys.platform == "darwin":
+                # macOS может резервировать больше виртуальной памяти, чем весь
+                # бюджет задачи. Ограничиваем память при запуске интерпретатора.
+                cmd = ["/usr/bin/taskpolicy", "-m", str(memory_mb), *cmd]
         else:  # Windows: своя группа процессов, чтобы корректно убивать дерево
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 
